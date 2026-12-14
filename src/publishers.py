@@ -25,7 +25,73 @@ def _get_linkedin_author_urn(token: str) -> str:
     )
 
 
-def publish_to_linkedin(post_text: str) -> str:
+def _upload_linkedin_video(token: str, author_urn: str, video_path: str) -> str:
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "X-Restli-Protocol-Version": "2.0.0",
+        "Content-Type": "application/json",
+    }
+    reg_payload = {
+        "registerUploadRequest": {
+            "recipes": ["urn:li:digitalmediaRecipe:feedshare-video"],
+            "owner": author_urn,
+            "serviceRelationships": [
+                {
+                    "relationshipType": "OWNER",
+                    "identifier": "urn:li:userGeneratedContent",
+                }
+            ],
+        }
+    }
+    reg_resp = requests.post(
+        "https://api.linkedin.com/v2/assets?action=registerUpload",
+        headers=headers,
+        json=reg_payload,
+        timeout=30,
+    )
+    if not reg_resp.ok:
+        raise RuntimeError(
+            f"Error registrando video LinkedIn ({reg_resp.status_code}): {reg_resp.text}"
+        )
+
+    reg_data = reg_resp.json()["value"]
+    asset_urn = reg_data["asset"]
+    upload_url = reg_data["uploadMechanism"][
+        "com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest"
+    ]["uploadUrl"]
+
+    with open(video_path, "rb") as f:
+        up_resp = requests.put(
+            upload_url,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/octet-stream",
+            },
+            data=f.read(),
+            timeout=180,
+        )
+    if not up_resp.ok:
+        raise RuntimeError(
+            f"Error subiendo video LinkedIn ({up_resp.status_code}): {up_resp.text}"
+        )
+
+    asset_id = asset_urn.split(":")[-1]
+    for _ in range(15):
+        st_resp = requests.get(
+            f"https://api.linkedin.com/v2/assets/{asset_id}",
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=20,
+        )
+        if st_resp.ok:
+            recipes = st_resp.json().get("recipes", [])
+            if recipes and recipes[0].get("status") == "AVAILABLE":
+                break
+        time.sleep(4)
+
+    return asset_urn
+
+
+def publish_to_linkedin(post_text: str, video_path: str | None = None) -> str:
     token = os.environ["LINKEDIN_ACCESS_TOKEN"].strip()
     author_urn = _get_linkedin_author_urn(token)
 
@@ -34,15 +100,30 @@ def publish_to_linkedin(post_text: str) -> str:
         "X-Restli-Protocol-Version": "2.0.0",
         "Content-Type": "application/json",
     }
+
+    if video_path and Path(video_path).exists():
+        asset_urn = _upload_linkedin_video(token, author_urn, video_path)
+        share_content = {
+            "shareCommentary": {"text": post_text},
+            "shareMediaCategory": "VIDEO",
+            "media": [
+                {
+                    "status": "READY",
+                    "media": asset_urn,
+                    "title": {"text": "Advance Solutions"},
+                }
+            ],
+        }
+    else:
+        share_content = {
+            "shareCommentary": {"text": post_text},
+            "shareMediaCategory": "NONE",
+        }
+
     payload = {
         "author": author_urn,
         "lifecycleState": "PUBLISHED",
-        "specificContent": {
-            "com.linkedin.ugc.ShareContent": {
-                "shareCommentary": {"text": post_text},
-                "shareMediaCategory": "NONE",
-            }
-        },
+        "specificContent": {"com.linkedin.ugc.ShareContent": share_content},
         "visibility": {"com.linkedin.ugc.MemberNetworkVisibility": "PUBLIC"},
     }
     resp = requests.post(
