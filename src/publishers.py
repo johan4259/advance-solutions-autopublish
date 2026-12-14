@@ -188,24 +188,35 @@ def publish_to_instagram_reel(video_path: str, caption: str) -> str:
     token = os.environ["META_ACCESS_TOKEN"].strip()
 
     video_url, release_id = _upload_temp_release_asset(video_path)
+    time.sleep(4)
     try:
         base = (
             "https://graph.instagram.com/v21.0"
             if token.startswith("IG")
             else "https://graph.facebook.com/v21.0"
         )
-        create_resp = requests.post(
-            f"{base}/{ig_user_id}/media",
-            data={
-                "media_type": "REELS",
-                "video_url": video_url,
-                "caption": caption,
-                "share_to_feed": "true",
-                "access_token": token,
-            },
-            timeout=30,
-        )
-        if not create_resp.ok:
+        create_resp = None
+        for attempt in range(3):
+            create_resp = requests.post(
+                f"{base}/{ig_user_id}/media",
+                data={
+                    "media_type": "REELS",
+                    "video_url": video_url,
+                    "caption": caption,
+                    "share_to_feed": "true",
+                    "access_token": token,
+                },
+                timeout=30,
+            )
+            if create_resp.ok:
+                break
+            if create_resp.status_code >= 500 or "is_transient" in create_resp.text:
+                if attempt < 2:
+                    time.sleep(8)
+                    continue
+            break
+
+        if not create_resp or not create_resp.ok:
             raise RuntimeError(
                 f"Error creando contenedor IG ({create_resp.status_code}): {create_resp.text}"
             )
