@@ -43,10 +43,15 @@ Enfoque obligatorio de la marca:
 - Tono consultivo, cercano (tuteo respetuoso), técnico pero claro para gerentes, empresas y emprendedores en Latinoamérica.
 - PROHIBIDO contenido genérico tipo "Top 5 herramientas de IA" o frases vacías.
 
+Reglas clave para el voiceover del video (MUY IMPORTANTE):
+- Escribe como alguien hablando directo a cámara en un Reel, NO como un artículo leído.
+- Usa frases cortas, preguntas directas y pausas naturales con comas y puntos suspensivos ("Mira lo que pasa...", "¿Te ha pasado que...", "El problema no es ese...").
+- Evita palabras rebuscadas o acartonadas ("desenlace", "en aras de", "coadyuvar"). Usa español latinoamericano natural y ágil.
+
 Temas y hooks ya usados (PROHIBIDO REPETIR tema, ángulo o servicio consecutivo; el último fue "{last_service}"):
 {past_block}
 
-Investiga tendencias reales recientes en tecnología, automatización, IA aplicada o desarrollo de software para empresas y elige UN tema nuevo y concreto.
+Investiga problemas reales y concretos que viven empresas en crecimiento (operación, ventas, integraciones, seguridad, automatización, IA aplicada) y elige UN tema nuevo y específico.
 Genera la respuesta ÚNICAMENTE en formato JSON válido con esta estructura exacta:
 {{
   "servicio": "Uno de los 6 servicios",
@@ -60,7 +65,7 @@ Genera la respuesta ÚNICAMENTE en formato JSON válido con esta estructura exac
       "headline": "Frase corta impactante (máx 9 palabras)",
       "highlight": "2-4 palabras clave de headline para resaltar en naranja",
       "subtext": "Subtítulo breve de contexto (máx 10 palabras)",
-      "voiceover": "Texto exacto hablado en español latinoamericano neutral y natural, con puntuación fluida para sonar humano (10-16 palabras)."
+      "voiceover": "Gancho hablado directo y natural, con ritmo de Reel y pregunta o afirmación fuerte (10-16 palabras)."
     }},
     {{
       "tag": "01 · EL PROBLEMA",
@@ -72,7 +77,7 @@ Genera la respuesta ÚNICAMENTE en formato JSON válido con esta estructura exac
         "Linea tecnica corta 2",
         "Impacto: dato o consecuencia real"
       ],
-      "voiceover": "Explicación natural del problema operativo (18-26 palabras)."
+      "voiceover": "Explicación conversacional y directa del problema operativo, usando frases cortas (18-26 palabras)."
     }},
     {{
       "tag": "02 · ARQUITECTURA",
@@ -83,14 +88,14 @@ Genera la respuesta ÚNICAMENTE en formato JSON válido con esta estructura exac
         "02 Paso dos corto",
         "03 Paso tres corto"
       ],
-      "voiceover": "Explicación clara de la solución en 3 pasos (22-30 palabras)."
+      "voiceover": "Explicación ágil y natural de cómo se resuelve en 3 pasos claros (22-30 palabras)."
     }},
     {{
       "tag": "03 · ADVANCE SOLUTIONS",
       "headline": "Construimos soluciones, no solo código.",
       "highlight": "soluciones",
       "cta_button": "Cotiza tu proyecto en el link de la bio",
-      "voiceover": "Cierre consultivo invitando a escribir o cotizar en Advance Solutions (12-18 palabras)."
+      "voiceover": "Cierre cercano invitando a escribirnos o cotizar en Advance Solutions (12-18 palabras)."
     }}
   ]
 }}
@@ -101,7 +106,7 @@ Genera la respuesta ÚNICAMENTE en formato JSON válido con esta estructura exac
         contents=prompt,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
-            temperature=0.7,
+            temperature=0.75,
         ),
     )
     return json.loads(response.text)
