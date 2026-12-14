@@ -9,9 +9,13 @@ VOICE_NAME = "es-US-AlonsoNeural"
 VOICE_RATE = "+5%"
 
 
-async def _synthesize_scene(text: str, out_mp3: str):
-    communicate = edge_tts.Communicate(text=text, voice=VOICE_NAME, rate=VOICE_RATE)
-    await communicate.save(out_mp3)
+async def _synthesize_all(scenes: list[dict], work: Path):
+    for idx, scene in enumerate(scenes):
+        out_mp3 = str(work / f"scene_{idx}.mp3")
+        communicate = edge_tts.Communicate(
+            text=scene["voiceover"], voice=VOICE_NAME, rate=VOICE_RATE
+        )
+        await communicate.save(out_mp3)
 
 
 def _render_scene_html(scene: dict) -> str:
@@ -221,6 +225,9 @@ def build_reel_video(scenes: list[dict], out_mp4: str = "output/reel.mp4") -> st
     work.mkdir(parents=True, exist_ok=True)
     Path(out_mp4).parent.mkdir(parents=True, exist_ok=True)
 
+    # 1) Generar todos los audios antes de abrir Playwright para evitar conflicto de event loop
+    asyncio.run(_synthesize_all(scenes, work))
+
     clips = []
     with sync_playwright() as p:
         browser = p.chromium.launch()
@@ -229,7 +236,6 @@ def build_reel_video(scenes: list[dict], out_mp4: str = "output/reel.mp4") -> st
         for idx, scene in enumerate(scenes):
             audio_path = str(work / f"scene_{idx}.mp3")
             img_path = str(work / f"scene_{idx}.png")
-            asyncio.run(_synthesize_scene(scene["voiceover"], audio_path))
 
             html_str = _render_scene_html(scene)
             page.set_content(html_str, wait_until="networkidle")
