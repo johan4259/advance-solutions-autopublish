@@ -1,21 +1,79 @@
 import asyncio
 import html
+import os
+import wave
 from pathlib import Path
 import edge_tts
+from google import genai
+from google.genai import types
 from moviepy import AudioFileClip, ImageClip, concatenate_videoclips
 from playwright.sync_api import sync_playwright
 
-VOICE_NAME = "es-CO-GonzaloNeural"
-VOICE_RATE = "+11%"
+GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts"
+GEMINI_VOICE_NAME = "Orus"
+
+EDGE_VOICE_NAME = "es-CO-GonzaloNeural"
+EDGE_VOICE_RATE = "+11%"
 
 
-async def _synthesize_all(scenes: list[dict], work: Path):
-    for idx, scene in enumerate(scenes):
-        out_mp3 = str(work / f"scene_{idx}.mp3")
-        communicate = edge_tts.Communicate(
-            text=scene["voiceover"], voice=VOICE_NAME, rate=VOICE_RATE
+def _synthesize_gemini_tts(text: str, out_wav: Path) -> bool:
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return False
+    try:
+        client = genai.Client(api_key=api_key)
+        prompt = (
+            "Lee exactamente este texto en español latinoamericano (acento colombiano suave), "
+            "con tono conversacional, seguro, natural y con buen ritmo para un video corto:\n\n"
+            f"{text}"
         )
-        await communicate.save(out_mp3)
+        response = client.models.generate_content(
+            model=GEMINI_TTS_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_modalities=["AUDIO"],
+                speech_config=types.SpeechConfig(
+                    voice_config=types.VoiceConfig(
+                        prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                            voice_name=GEMINI_VOICE_NAME
+                        )
+                    )
+                ),
+            ),
+        )
+        part = response.candidates[0].content.parts[0]
+        pcm_bytes = part.inline_data.data
+        if not pcm_bytes:
+            return False
+        with wave.open(str(out_wav), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(24000)
+            wf.writeframes(pcm_bytes)
+        return True
+    except Exception as exc:
+        print(f"[TTS] Gemini TTS falló, usando edge-tts de respaldo: {exc}")
+        return False
+
+
+async def _synthesize_edge_tts(text: str, out_mp3: Path):
+    communicate = edge_tts.Communicate(
+        text=text, voice=EDGE_VOICE_NAME, rate=EDGE_VOICE_RATE
+    )
+    await communicate.save(str(out_mp3))
+
+
+def _synthesize_all(scenes: list[dict], work: Path) -> list[str]:
+    audio_paths: list[str] = []
+    for idx, scene in enumerate(scenes):
+        wav_path = work / f"scene_{idx}.wav"
+        if _synthesize_gemini_tts(scene["voiceover"], wav_path):
+            audio_paths.append(str(wav_path))
+        else:
+            mp3_path = work / f"scene_{idx}.mp3"
+            asyncio.run(_synthesize_edge_tts(scene["voiceover"], mp3_path))
+            audio_paths.append(str(mp3_path))
+    return audio_paths
 
 
 def _render_scene_html(scene: dict) -> str:
@@ -81,18 +139,18 @@ def _render_scene_html(scene: dict) -> str:
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    padding: 150px 84px 230px 84px;
+    padding: 130px 120px 430px 84px;
   }}
   .top-bar {{
     display: flex;
     justify-content: space-between;
     align-items: center;
     border-bottom: 1px solid rgba(233,239,248,0.12);
-    padding-bottom: 28px;
+    padding-bottom: 24px;
   }}
   .brand {{
     font-family: 'Space Grotesk', sans-serif;
-    font-size: 28px;
+    font-size: 26px;
     letter-spacing: 3px;
     color: #C7D3E3;
     text-transform: uppercase;
@@ -104,24 +162,24 @@ def _render_scene_html(scene: dict) -> str:
     padding: 10px 22px;
     border-radius: 999px;
     font-family: 'JetBrains Mono', monospace;
-    font-size: 24px;
+    font-size: 22px;
     font-weight: 600;
   }}
   .main {{
     display: flex;
     flex-direction: column;
-    gap: 44px;
+    gap: 36px;
     margin: auto 0;
   }}
   h1 {{
     font-family: 'Space Grotesk', sans-serif;
-    font-size: 74px;
+    font-size: 66px;
     line-height: 1.12;
     color: #E9EFF8;
   }}
   .accent {{ color: #F28C38; }}
   .subtext {{
-    font-size: 40px;
+    font-size: 38px;
     line-height: 1.35;
     color: #C7D3E3;
   }}
@@ -134,7 +192,7 @@ def _render_scene_html(scene: dict) -> str:
   }}
   .term-header {{
     background: #142237;
-    padding: 22px 28px;
+    padding: 20px 28px;
     display: flex;
     align-items: center;
     gap: 20px;
@@ -153,34 +211,34 @@ def _render_scene_html(scene: dict) -> str:
     color: #8195AB;
   }}
   .term-body {{
-    padding: 36px 32px;
+    padding: 32px 30px;
     display: flex;
     flex-direction: column;
-    gap: 22px;
+    gap: 20px;
     font-family: 'JetBrains Mono', monospace;
-    font-size: 32px;
+    font-size: 30px;
     line-height: 1.4;
     color: #E9EFF8;
   }}
   .prompt {{ color: #F28C38; margin-right: 12px; }}
-  .steps-wrap {{ display: flex; flex-direction: column; gap: 24px; }}
+  .steps-wrap {{ display: flex; flex-direction: column; gap: 20px; }}
   .step-card {{
     background: #101E30;
     border: 1px solid rgba(233,239,248,0.12);
     border-radius: 22px;
-    padding: 30px 34px;
+    padding: 26px 30px;
     display: flex;
     align-items: center;
-    gap: 28px;
+    gap: 24px;
   }}
   .step-num {{
     font-family: 'Space Grotesk', sans-serif;
-    font-size: 46px;
+    font-size: 42px;
     color: #F28C38;
-    min-width: 72px;
+    min-width: 68px;
   }}
   .step-txt {{
-    font-size: 36px;
+    font-size: 34px;
     line-height: 1.3;
     color: #E9EFF8;
   }}
@@ -188,19 +246,19 @@ def _render_scene_html(scene: dict) -> str:
     background: #F28C38;
     color: #101827;
     font-family: 'Space Grotesk', sans-serif;
-    font-size: 38px;
+    font-size: 36px;
     font-weight: 700;
-    padding: 34px 40px;
+    padding: 30px 36px;
     border-radius: 20px;
     text-align: center;
-    margin-top: 16px;
+    margin-top: 12px;
   }}
   .caption-box {{
-    background: rgba(16, 30, 48, 0.88);
+    background: rgba(16, 30, 48, 0.92);
     border-left: 6px solid #F28C38;
     border-radius: 14px;
-    padding: 24px 30px;
-    font-size: 32px;
+    padding: 22px 28px;
+    font-size: 30px;
     line-height: 1.35;
     color: #E9EFF8;
   }}
@@ -225,8 +283,7 @@ def build_reel_video(scenes: list[dict], out_mp4: str = "output/reel.mp4") -> st
     work.mkdir(parents=True, exist_ok=True)
     Path(out_mp4).parent.mkdir(parents=True, exist_ok=True)
 
-    # 1) Generar todos los audios antes de abrir Playwright para evitar conflicto de event loop
-    asyncio.run(_synthesize_all(scenes, work))
+    audio_paths = _synthesize_all(scenes, work)
 
     clips = []
     with sync_playwright() as p:
@@ -234,7 +291,7 @@ def build_reel_video(scenes: list[dict], out_mp4: str = "output/reel.mp4") -> st
         page = browser.new_page(viewport={"width": 1080, "height": 1920})
 
         for idx, scene in enumerate(scenes):
-            audio_path = str(work / f"scene_{idx}.mp3")
+            audio_path = audio_paths[idx]
             img_path = str(work / f"scene_{idx}.png")
 
             html_str = _render_scene_html(scene)
