@@ -108,7 +108,11 @@ def publish_to_instagram_reel(video_path: str, caption: str) -> str:
 
     video_url, release_id = _upload_temp_release_asset(video_path)
     try:
-        base = "https://graph.instagram.com/v21.0"
+        base = (
+            "https://graph.instagram.com/v21.0"
+            if token.startswith("IG")
+            else "https://graph.facebook.com/v21.0"
+        )
         create_resp = requests.post(
             f"{base}/{ig_user_id}/media",
             data={
@@ -121,7 +125,9 @@ def publish_to_instagram_reel(video_path: str, caption: str) -> str:
             timeout=30,
         )
         if not create_resp.ok:
-            raise RuntimeError(f"Error creando contenedor IG ({create_resp.status_code}): {create_resp.text}")
+            raise RuntimeError(
+                f"Error creando contenedor IG ({create_resp.status_code}): {create_resp.text}"
+            )
         creation_id = create_resp.json()["id"]
 
         for _ in range(30):
@@ -134,7 +140,9 @@ def publish_to_instagram_reel(video_path: str, caption: str) -> str:
             if status_code == "FINISHED":
                 break
             if status_code == "ERROR":
-                raise RuntimeError(f"Meta reportó ERROR procesando el Reel: {status_resp.text}")
+                raise RuntimeError(
+                    f"Meta reportó ERROR procesando el Reel: {status_resp.text}"
+                )
             time.sleep(5)
 
         pub_resp = requests.post(
@@ -143,7 +151,9 @@ def publish_to_instagram_reel(video_path: str, caption: str) -> str:
             timeout=30,
         )
         if not pub_resp.ok:
-            raise RuntimeError(f"Error publicando Reel IG ({pub_resp.status_code}): {pub_resp.text}")
+            raise RuntimeError(
+                f"Error publicando Reel IG ({pub_resp.status_code}): {pub_resp.text}"
+            )
         return pub_resp.json().get("id", "published")
     finally:
         _delete_temp_release(release_id)
