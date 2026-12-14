@@ -19,7 +19,7 @@ def main():
     notes = []
 
     try:
-        li_id = publish_to_linkedin(content["linkedin_post"])
+        li_id = publish_to_linkedin(content["linkedin_post"], mp4_path)
         notes.append(f"LI OK ({li_id})")
     except Exception as exc:
         li_ok = False
