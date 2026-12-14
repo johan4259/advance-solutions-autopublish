@@ -5,8 +5,8 @@ import edge_tts
 from moviepy import AudioFileClip, ImageClip, concatenate_videoclips
 from playwright.sync_api import sync_playwright
 
-VOICE_NAME = "es-US-AlonsoNeural"
-VOICE_RATE = "+5%"
+VOICE_NAME = "es-CO-GonzaloNeural"
+VOICE_RATE = "+11%"
 
 
 async def _synthesize_all(scenes: list[dict], work: Path):
