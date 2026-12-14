@@ -1,3 +1,4 @@
+
 import os
 import time
 from pathlib import Path
@@ -183,44 +184,97 @@ def _delete_temp_release(release_id: int):
     )
 
 
+def _create_ig_container_resumable(
+    base: str, ig_user_id: str, token: str, video_path: str, caption: str
+) -> str | None:
+    resp = requests.post(
+        f"{base}/{ig_user_id}/media",
+        data={
+            "media_type": "REELS",
+            "upload_type": "resumable",
+            "caption": caption,
+            "share_to_feed": "true",
+            "access_token": token,
+        },
+        timeout=30,
+    )
+    if not resp.ok:
+        print(f"[IG] Resumable init falló ({resp.status_code}): {resp.text}")
+        return None
+
+    data = resp.json()
+    creation_id = data["id"]
+    upload_uri = data.get("uri")
+    if not upload_uri:
+        return None
+
+    video_bytes = Path(video_path).read_bytes()
+    up_resp = requests.post(
+        upload_uri,
+        headers={
+            "Authorization": f"OAuth {token}",
+            "offset": "0",
+            "file_size": str(len(video_bytes)),
+        },
+        data=video_bytes,
+        timeout=180,
+    )
+    if not up_resp.ok:
+        print(f"[IG] Resumable upload falló ({up_resp.status_code}): {up_resp.text}")
+        return None
+
+    return creation_id
+
+
+def _create_ig_container_via_url(
+    base: str, ig_user_id: str, token: str, video_url: str, caption: str
+) -> str:
+    create_resp = None
+    for attempt in range(4):
+        create_resp = requests.post(
+            f"{base}/{ig_user_id}/media",
+            data={
+                "media_type": "REELS",
+                "video_url": video_url,
+                "caption": caption,
+                "share_to_feed": "true",
+                "access_token": token,
+            },
+            timeout=30,
+        )
+        if create_resp.ok:
+            return create_resp.json()["id"]
+        if create_resp.status_code >= 500 or "is_transient" in create_resp.text:
+            if attempt < 3:
+                time.sleep(10)
+                continue
+        break
+
+    raise RuntimeError(
+        f"Error creando contenedor IG ({create_resp.status_code}): {create_resp.text}"
+    )
+
+
 def publish_to_instagram_reel(video_path: str, caption: str) -> str:
     ig_user_id = os.environ["IG_USER_ID"].strip()
     token = os.environ["META_ACCESS_TOKEN"].strip()
+    base = (
+        "https://graph.instagram.com/v21.0"
+        if token.startswith("IG")
+        else "https://graph.facebook.com/v21.0"
+    )
 
-    video_url, release_id = _upload_temp_release_asset(video_path)
-    time.sleep(4)
+    release_id = None
     try:
-        base = (
-            "https://graph.instagram.com/v21.0"
-            if token.startswith("IG")
-            else "https://graph.facebook.com/v21.0"
+        creation_id = _create_ig_container_resumable(
+            base, ig_user_id, token, video_path, caption
         )
-        create_resp = None
-        for attempt in range(3):
-            create_resp = requests.post(
-                f"{base}/{ig_user_id}/media",
-                data={
-                    "media_type": "REELS",
-                    "video_url": video_url,
-                    "caption": caption,
-                    "share_to_feed": "true",
-                    "access_token": token,
-                },
-                timeout=30,
+        if not creation_id:
+            video_url, release_id = _upload_temp_release_asset(video_path)
+            time.sleep(5)
+            creation_id = _create_ig_container_via_url(
+                base, ig_user_id, token, video_url, caption
             )
-            if create_resp.ok:
-                break
-            if create_resp.status_code >= 500 or "is_transient" in create_resp.text:
-                if attempt < 2:
-                    time.sleep(8)
-                    continue
-            break
-
-        if not create_resp or not create_resp.ok:
-            raise RuntimeError(
-                f"Error creando contenedor IG ({create_resp.status_code}): {create_resp.text}"
-            )
-        creation_id = create_resp.json()["id"]
 
         for _ in range(30):
             status_resp = requests.get(
@@ -248,4 +302,5 @@ def publish_to_instagram_reel(video_path: str, caption: str) -> str:
             )
         return pub_resp.json().get("id", "published")
     finally:
-        _delete_temp_release(release_id)
+        if release_id is not None:
+            _delete_temp_release(release_id)
