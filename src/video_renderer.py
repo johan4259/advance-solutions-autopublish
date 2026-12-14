@@ -1,6 +1,7 @@
 import asyncio
 import html
 import os
+import time
 import wave
 from pathlib import Path
 import edge_tts
@@ -9,51 +10,62 @@ from google.genai import types
 from moviepy import AudioFileClip, ImageClip, concatenate_videoclips
 from playwright.sync_api import sync_playwright
 
-GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts"
+GEMINI_TTS_MODELS = ["gemini-2.5-flash-preview-tts", "gemini-2.5-flash-tts"]
 GEMINI_VOICE_NAME = "Orus"
 
 EDGE_VOICE_NAME = "es-CO-GonzaloNeural"
 EDGE_VOICE_RATE = "+11%"
 
 
+def _save_pcm_wav(pcm_bytes: bytes, out_wav: Path):
+    with wave.open(str(out_wav), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(24000)
+        wf.writeframes(pcm_bytes)
+
+
 def _synthesize_gemini_tts(text: str, out_wav: Path) -> bool:
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
         return False
-    try:
-        client = genai.Client(api_key=api_key)
-        prompt = (
-            "Lee exactamente este texto en español latinoamericano (acento colombiano suave), "
-            "con tono conversacional, seguro, natural y con buen ritmo para un video corto:\n\n"
-            f"{text}"
-        )
-        response = client.models.generate_content(
-            model=GEMINI_TTS_MODEL,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_modalities=["AUDIO"],
-                speech_config=types.SpeechConfig(
-                    voice_config=types.VoiceConfig(
-                        prebuilt_voice_config=types.PrebuiltVoiceConfig(
-                            voice_name=GEMINI_VOICE_NAME
-                        )
+
+    client = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
+    prompt = (
+        "Lee exactamente este texto en español latinoamericano (acento colombiano suave), "
+        "con tono conversacional, seguro, natural y con buen ritmo para un video corto:\n\n"
+        f"{text}"
+    )
+
+    configs = [
+        types.GenerateContentConfig(
+            response_modalities=["AUDIO"],
+            speech_config=types.SpeechConfig(
+                voice_config=types.VoiceConfig(
+                    prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                        voice_name=GEMINI_VOICE_NAME
                     )
-                ),
+                )
             ),
-        )
-        part = response.candidates[0].content.parts[0]
-        pcm_bytes = part.inline_data.data
-        if not pcm_bytes:
-            return False
-        with wave.open(str(out_wav), "wb") as wf:
-            wf.setnchannels(1)
-            wf.setsampwidth(2)
-            wf.setframerate(24000)
-            wf.writeframes(pcm_bytes)
-        return True
-    except Exception as exc:
-        print(f"[TTS] Gemini TTS falló, usando edge-tts de respaldo: {exc}")
-        return False
+        ),
+        types.GenerateContentConfig(response_modalities=["AUDIO"]),
+    ]
+
+    for model_name in GEMINI_TTS_MODELS:
+        for cfg in configs:
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=cfg,
+                )
+                for part in response.candidates[0].content.parts:
+                    if getattr(part, "inline_data", None) and part.inline_data.data:
+                        _save_pcm_wav(part.inline_data.data, out_wav)
+                        return True
+            except Exception as exc:
+                print(f"[TTS] {model_name} intento falló: {exc}")
+    return False
 
 
 async def _synthesize_edge_tts(text: str, out_mp3: Path):
@@ -69,6 +81,8 @@ def _synthesize_all(scenes: list[dict], work: Path) -> list[str]:
         wav_path = work / f"scene_{idx}.wav"
         if _synthesize_gemini_tts(scene["voiceover"], wav_path):
             audio_paths.append(str(wav_path))
+            if idx < len(scenes) - 1:
+                time.sleep(21)  # Respetar límite Free Tier de 3 RPM
         else:
             mp3_path = work / f"scene_{idx}.mp3"
             asyncio.run(_synthesize_edge_tts(scene["voiceover"], mp3_path))
