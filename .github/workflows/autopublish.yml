@@ -1,11 +1,8 @@
 name: Advance Solutions AutoPublish (LinkedIn + Instagram)
 
 on:
-  schedule:
-    # 13:17 UTC = 8:17 AM Bogota (UTC-5) los Martes (2), Jueves (4) y Sabados (6)
-    - cron: '17 13 * * 2,4,6'
   workflow_dispatch:
-  
+
 permissions:
   contents: write
 
