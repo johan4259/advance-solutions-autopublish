@@ -1,7 +1,9 @@
 import json
 import os
+import time
 from datetime import datetime, timezone, timedelta
 from google import genai
+from google.genai import errors as genai_errors
 from google.genai import types
 
 
@@ -13,6 +15,67 @@ SERVICES = [
     "Cloud y despliegue",
     "Soporte y seguridad web",
 ]
+
+FALLBACK_MODELS = [
+    "gemini-3.8-flash",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash",
+]
+
+
+def _call_gemini_with_fallback(
+    client: genai.Client,
+    prompt: str,
+    config: types.GenerateContentConfig,
+) -> str:
+    last_err = None
+    for model_name in FALLBACK_MODELS:
+        for attempt in range(1, 4):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=config,
+                )
+                if response and response.text:
+                    print(f"[Gemini] Respuesta generada con {model_name} (intento {attempt})")
+                    return response.text
+                raise RuntimeError(f"Respuesta vacía de {model_name}")
+            except genai_errors.ServerError as e:
+                last_err = e
+                wait = 10 * attempt
+                print(
+                    f"[Gemini] {model_name} devolvió error de servidor (intento {attempt}/3): {e}. "
+                    f"Reintentando en {wait}s..."
+                )
+                time.sleep(wait)
+            except genai_errors.APIError as e:
+                code = getattr(e, "code", None)
+                last_err = e
+                if code == 404:
+                    print(f"[Gemini] {model_name} no disponible (404). Probando siguiente modelo...")
+                    break
+                if code in (429, 500, 503, 504):
+                    wait = 15 * attempt
+                    print(
+                        f"[Gemini] {model_name} devolvió {code} (intento {attempt}/3). "
+                        f"Reintentando en {wait}s..."
+                    )
+                    time.sleep(wait)
+                else:
+                    raise
+    raise last_err or RuntimeError("No se pudo obtener respuesta de ningún modelo de Gemini.")
+
+
+def _parse_json_response(raw_text: str) -> dict:
+    cleaned = raw_text.strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.split("\n", 1)[-1]
+        if cleaned.endswith("```"):
+            cleaned = cleaned.rsplit("```", 1)[0]
+        cleaned = cleaned.strip()
+    return json.loads(cleaned)
 
 
 def generate_daily_content(history: list[dict]) -> dict:
@@ -31,7 +94,7 @@ def generate_daily_content(history: list[dict]) -> dict:
 
     last_service = history[-1].get("Servicio / Pilar", "") if history else ""
 
-    prompt = f"""Eres el estratega de contenido y director creativo de Advance Solutions (https://advance-solutions.vercel.app/).
+    prompt = f"""Eres el estratega de contenido y director creativo de Advance Solutions ([https://advance-solutions.vercel.app/](https://advance-solutions.vercel.app/)).
 Fecha actual (Colombia): {today_str}
 
 Servicios de Advance Solutions:
@@ -57,7 +120,7 @@ Genera la respuesta ÚNICAMENTE en formato JSON válido con esta estructura exac
   "servicio": "Uno de los 6 servicios",
   "tema": "Título corto y específico (máx 8 palabras)",
   "hook": "Frase gancho de fricción real (máx 18 palabras)",
-  "linkedin_post": "Post completo para LinkedIn (150-240 palabras, gancho fuerte en la primera línea, 3 puntos concretos de negocio/arquitectura, cierre con pregunta y link https://advance-solutions.vercel.app/, máximo 4 hashtags al final).",
+  "linkedin_post": "Post completo para LinkedIn (150-240 palabras, gancho fuerte en la primera línea, 3 puntos concretos de negocio/arquitectura, cierre con pregunta y link [https://advance-solutions.vercel.app/](https://advance-solutions.vercel.app/), máximo 4 hashtags al final).",
   "ig_caption": "Descripción corta para Instagram Reels (máx 70 palabras + CTA al link de la bio + 5 hashtags relevantes).",
   "reel_scenes": [
     {{
@@ -101,12 +164,9 @@ Genera la respuesta ÚNICAMENTE en formato JSON válido con esta estructura exac
 }}
 """
 
-    response = client.models.generate_content(
-        model="gemini-3.8-flash",
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            temperature=0.75,
-        ),
+    config = types.GenerateContentConfig(
+        response_mime_type="application/json",
+        temperature=0.75,
     )
-    return json.loads(response.text)
+    raw_text = _call_gemini_with_fallback(client, prompt, config)
+    return _parse_json_response(raw_text)
