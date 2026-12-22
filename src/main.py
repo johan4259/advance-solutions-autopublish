@@ -12,7 +12,10 @@ def main():
     history = fetch_history(ws)
     content = generate_daily_content(history)
 
-    mp4_path = build_reel_video(content["reel_scenes"], out_mp4="output/reel.mp4")
+    mp4_path = build_reel_video(
+        content["reel_scenes"], out_mp4="output/reel.mp4",
+        prefer_gemini=content.get("_source") != "reserve",
+    )
 
     li_ok = True
     ig_ok = True
@@ -57,3 +60,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
