@@ -75,11 +75,11 @@ async def _synthesize_edge_tts(text: str, out_mp3: Path):
     await communicate.save(str(out_mp3))
 
 
-def _synthesize_all(scenes: list[dict], work: Path) -> list[str]:
+def _synthesize_all(scenes: list[dict], work: Path, prefer_gemini: bool = True) -> list[str]:
     audio_paths: list[str] = []
     for idx, scene in enumerate(scenes):
         wav_path = work / f"scene_{idx}.wav"
-        if _synthesize_gemini_tts(scene["voiceover"], wav_path):
+        if prefer_gemini and _synthesize_gemini_tts(scene["voiceover"], wav_path):
             audio_paths.append(str(wav_path))
             if idx < len(scenes) - 1:
                 time.sleep(21)  # Respetar límite Free Tier de 3 RPM
@@ -292,12 +292,12 @@ def _render_scene_html(scene: dict) -> str:
 </html>"""
 
 
-def build_reel_video(scenes: list[dict], out_mp4: str = "output/reel.mp4") -> str:
+def build_reel_video(scenes: list[dict], out_mp4: str = "output/reel.mp4", prefer_gemini: bool = True) -> str:
     work = Path("renders")
     work.mkdir(parents=True, exist_ok=True)
     Path(out_mp4).parent.mkdir(parents=True, exist_ok=True)
 
-    audio_paths = _synthesize_all(scenes, work)
+    audio_paths = _synthesize_all(scenes, work, prefer_gemini=prefer_gemini)
 
     clips = []
     with sync_playwright() as p:
@@ -329,3 +329,4 @@ def build_reel_video(scenes: list[dict], out_mp4: str = "output/reel.mp4") -> st
         threads=4,
     )
     return out_mp4
+
