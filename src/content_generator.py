@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import time
 from datetime import datetime, timezone, timedelta
 from google import genai
@@ -198,12 +199,32 @@ def _seen(history, field, value):
     return any(_normal(row.get(field, "")) == _normal(value) for row in history)
 
 
+# Editorial objectives and scene tags are internal metadata, not public copy.
+_INTERNAL_LABEL = re.compile(
+    r"^(?:el |la )?(?:gancho(?: principal)?|hook|objetivo(?: editorial)?|"
+    r"cta|call to action|llamada a la accion|copy|caption|"
+    r"voiceover|voz en off|narracion|escena(?: [0-9]+)?)"
+    r"(?:\s*[:：–—-]|\s*$)", re.IGNORECASE
+)
+
+
+def _reject_editorial_label(text):
+    for line in str(text).splitlines():
+        normalized = _normal(line).strip(" *#_-•>`")
+        normalized = normalized.replace("**", "").replace("__", "")
+        normalized = re.sub(r"^\d{1,2}[.)]?\s+", "", normalized)
+        if _INTERNAL_LABEL.match(normalized):
+            raise ValueError("Etiqueta editorial interna en texto público")
+
+
 def _validate_content(data, history):
     if not isinstance(data, dict):
         raise ValueError("Contenido no es objeto JSON")
     for key in ("servicio", "tema", "hook", "linkedin_post", "ig_caption"):
         if not isinstance(data.get(key), str) or not data[key].strip():
             raise ValueError(f"Campo inválido: {key}")
+    for key in ("linkedin_post", "ig_caption", "hook", "tema"):
+        _reject_editorial_label(data[key])
     if data["servicio"] not in SERVICES:
         raise ValueError("Servicio no reconocido")
     if history and _normal(data["servicio"]) == _normal(history[-1].get("Servicio / Pilar", "")):
@@ -219,6 +240,9 @@ def _validate_content(data, history):
         for key in ("tag", "headline", "highlight", "voiceover"):
             if not isinstance(scene.get(key), str) or not scene[key].strip():
                 raise ValueError(f"Escena sin {key}")
+        for key in ("headline", "voiceover", "highlight", "subtext", "cta_button"):
+            if scene.get(key):
+                _reject_editorial_label(scene[key])
         for key in ("subtext", "terminal_title", "cta_button"):
             if key in scene and not isinstance(scene[key], str):
                 raise ValueError(f"Campo de escena inválido: {key}")
@@ -226,6 +250,8 @@ def _validate_content(data, history):
         lines = scenes[idx].get(key)
         if not isinstance(lines, list) or len(lines) != 3 or not all(isinstance(x, str) and x.strip() for x in lines):
             raise ValueError(f"Escena sin tres {key}")
+        for line in lines:
+            _reject_editorial_label(line)
     if not scenes[0].get("subtext") or not scenes[3].get("cta_button"):
         raise ValueError("Falta entrada o cierre")
     return data
@@ -378,7 +404,7 @@ VIDEO VERTICAL FULL HD (4 escenas, aproximadamente 20–35 s):
 2. Visualiza un caso concreto: tres señales, estados o elementos de un flujo. Texto legible, no código decorativo.
 3. Entrega la solución en tres acciones que se puedan recordar. Evita repetir literalmente la voz en el titular.
 4. Cierra con el beneficio y una única CTA breve, honesta y útil.
-Los textos de tarjetas deben ser muy cortos, con máximo 40 caracteres por línea o paso. Highlight debe aparecer literalmente dentro del headline. Escribe voz conversacional (aprox. 55–75 palabras en total): no leer listas ni usar abreviaturas que suenen raras. No inventes visuales que el renderer no puede representar.
+Los textos de tarjetas deben ser muy cortos, con máximo 40 caracteres por línea o paso. Highlight debe aparecer literalmente dentro del headline. Escribe voz conversacional (aprox. 55–75 palabras en total): no leer listas ni usar abreviaturas que suenen raras. No inventes visuales que el renderer no puede representar. Los nombres internos (gancho, hook, objetivo, CTA, etiqueta, escena) son solo instrucciones: jamás los imprimas ni narres como encabezados o rótulos en la pieza, el texto ni la voz. Redacta directamente el mensaje natural, sin prefijos como «Gancho:» u «Objetivo:».
 
 Responde SOLO JSON válido, misma estructura; sin Markdown ni texto adicional:
 {{
