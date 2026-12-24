@@ -6,6 +6,8 @@ on:
     paths:
       - 'src/content_generator.py'
       - 'src/video_renderer.py'
+      - 'src/main.py'
+      - 'src/visual_*.png'
       - '.github/workflows/preview-check.yml'
 
 permissions:
@@ -33,7 +35,7 @@ jobs:
           from moviepy import concatenate_videoclips
           from playwright.sync_api import sync_playwright
           from content_generator import _reserve_content, _validate_content, RESERVE_TOPICS
-          from video_renderer import _render_scene_html, _animated_scene
+          from video_renderer import _render_scene_html, _animated_scene, _visual_uri, _VISUALS
 
           history = []
           samples = []
@@ -47,23 +49,54 @@ jobs:
               })
           assert len(set(x['tema'] for x in samples)) == len(samples)
           assert all(a['servicio'] != b['servicio'] for a, b in zip(samples, samples[1:]))
+          assert len(set(_visual_uri(service) for service in _VISUALS)) == len(_VISUALS)
+          assert all(_visual_uri(service).startswith('data:image/png;base64,') for service in _VISUALS)
+          assert not _visual_uri('Servicio desconocido')
           chosen = samples[0]
           Path('preview/editorial-sample.json').write_text(json.dumps(chosen, ensure_ascii=False, indent=2))
           clips = []
           with sync_playwright() as playwright:
               browser = playwright.chromium.launch()
               page = browser.new_page(viewport={'width':1080,'height':1920}, device_scale_factor=1)
+              def check_layout(page):
+                  bounds = page.evaluate("""() => {
+                      const rect = s => {const r=document.querySelector(s).getBoundingClientRect();return [r.x,r.y,r.right,r.bottom]};
+                      const child = Array.from(document.querySelector('.main').children).map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.right,r.bottom]});
+                      return {main:rect('.main'),caption:rect('.caption-box'),child,images:Array.from(document.images).every(img=>img.complete && img.naturalWidth>0)};
+                  }""")
+                  assert bounds['images'], 'No se pudo cargar una ilustración'
+                  assert bounds['caption'][3] <= 1602, bounds
+                  assert all(c[0] >= 80 and c[1] >= 269 and c[2] <= 962 and c[3] <= bounds['caption'][1] + 1 for c in bounds['child']), bounds
+              # Check all reserve layouts for real clipping and all six unique assets.
+              for sample in samples:
+                  for i, scene in enumerate(sample['reel_scenes']):
+                      page.set_content(_render_scene_html(scene,i,2,sample['servicio']), wait_until='domcontentloaded')
+                      page.evaluate('document.fonts.ready')
+                      page.evaluate('Promise.all(Array.from(document.images).map(img=>img.decode()))')
+                      check_layout(page)
+              # Self-contained fallback also renders on missing/unknown service.
+              page.set_content(_render_scene_html(chosen['reel_scenes'][0],0,2,'Servicio desconocido'), wait_until='domcontentloaded')
+              page.evaluate('document.fonts.ready')
+              assert page.locator('.hero svg').count() == 1
+              check_layout(page)
+              # Save a hero screenshot from each pillar for visual review.
+              for service in _VISUALS:
+                  sample = next(s for s in samples if s['servicio'] == service)
+                  page.set_content(_render_scene_html(sample['reel_scenes'][0],0,2,service),wait_until='domcontentloaded')
+                  page.evaluate('document.fonts.ready')
+                  page.evaluate('Promise.all(Array.from(document.images).map(img=>img.decode()))')
+                  check_layout(page)
+                  page.screenshot(path=f'preview/visual-{_VISUALS[service][0]}.png')
               for i, scene in enumerate(chosen['reel_scenes']):
                   phases = (0,1,2) if i in (1,2) else (0,2)
-                  page.set_content(_render_scene_html(scene,i,phases[0]), wait_until='networkidle')
+                  page.set_content(_render_scene_html(scene,i,phases[0],chosen['servicio']), wait_until='networkidle')
                   page.evaluate('document.fonts.ready')
+                  page.evaluate('Promise.all(Array.from(document.images).map(img=>img.decode()))')
                   frames = []
                   for phase in phases:
                       page.evaluate('(phase) => {document.body.dataset.phase = String(phase)}',phase)
                       page.wait_for_timeout(160)
-                      bounds = page.evaluate("""() => Object.fromEntries(['.top-bar','.main','.caption-box'].map(s=>{const r=document.querySelector(s).getBoundingClientRect();return [s,[r.x,r.y,r.right,r.bottom]]}))""")
-                      assert bounds['.main'][3] <= bounds['.caption-box'][1] + 1, bounds
-                      assert bounds['.caption-box'][3] <= 1602, bounds
+                      check_layout(page)
                       path = f'preview/scene-{i}-{phase}.png'
                       page.screenshot(path=path)
                       frames.append(path)
@@ -75,7 +108,7 @@ jobs:
           reel.write_videofile('preview/preview-silent.mp4',fps=30,codec='libx264',audio=False,preset='fast',threads=2,logger=None)
           reel.close()
           for clip in clips: clip.close()
-          print(f'Validated {len(samples)} topics; real Chromium + 1080x1920 / 30 fps silent preview; neither TTS nor publisher was called.')
+          print(f'Validated {len(samples)} topics x four layouts and six distinct original images; real Chromium + 1080x1920 / 30 fps silent preview; neither TTS nor publisher was called.')
           PY
       - uses: actions/upload-artifact@v4
         if: always()
