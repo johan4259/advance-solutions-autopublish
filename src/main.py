@@ -15,6 +15,7 @@ def main():
     mp4_path = build_reel_video(
         content["reel_scenes"], out_mp4="output/reel.mp4",
         prefer_gemini=content.get("_source") != "reserve",
+        service=content["servicio"],
     )
 
     li_ok = True
