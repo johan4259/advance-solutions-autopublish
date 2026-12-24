@@ -134,12 +134,12 @@ def _visual_hero(service: str, position: str) -> str:
         <path d="M380 153H492 M380 205H492 M380 257H462" stroke="#56CCD3" stroke-width="9" stroke-linecap="round"/>
         <path d="M145 206H245 M145 241H223 M626 206H735 M626 241H705" stroke="#A7B9CE" stroke-width="8" stroke-linecap="round"/>
         <circle cx="436" cy="327" r="16" fill="#F4A263"/></svg>"""
-    return f'<div class="hero {position}">{visual}<span class="visual-label">ILUSTRACIÓN · {html.escape(label)}</span></div>'
+    return f'<div class="hero {position}">{visual}<span class="visual-label">ILUSTRACIÓN</span></div>'
 
 
 def _render_scene_html(scene: dict, scene_index: int = 0, phase: int = 2, service: str = "") -> str:
     kind = ("hook", "problem", "solution", "close")[scene_index % 4]
-    section = ("EL GANCHO", "DIAGNÓSTICO", "LA SOLUCIÓN", "EL OBJETIVO")[scene_index % 4]
+    _, section = _VISUALS.get(service, ("", "TECNOLOGÍA PARA EMPRESAS"))
     head = str(scene.get("headline", ""))
     part = str(scene.get("highlight", ""))
     headline = html.escape(head)
@@ -161,7 +161,7 @@ def _render_scene_html(scene: dict, scene_index: int = 0, phase: int = 2, servic
             f'<div class="diagnostic-row"><span class="state-symbol state-{i}">{("01", "02", "03")[i]}</span><div class="state-text">{html.escape(line)}</div></div>'
             for i, line in enumerate(labels[:3])
         )
-        body_html += f'<div class="diagnostic"><div class="micro-label">MAPA DEL PROCESO · EJEMPLO</div>{cards}</div>'
+        body_html += f'<div class="diagnostic"><div class="micro-label">EJEMPLO DE PROCESO</div>{cards}</div>'
     if kind == "solution":
         cards = ""
         for i, step in enumerate((scene.get("steps") or [])[:3]):
@@ -230,7 +230,7 @@ def _render_scene_html(scene: dict, scene_index: int = 0, phase: int = 2, servic
   <div class="top-bar"><div class="brand">Advance Solutions</div><div class="section"><span>{section}</span><span>0{scene_index+1}/04</span></div></div>
   <div class="scene-track"></div>
   <div class="main"><h1>{headline}</h1>{body_html}</div>
-  <div class="caption-box"><div class="caption-label">EN PALABRAS CLARAS</div>{captions}</div>
+  <div class="caption-box">{captions}</div>
 </body></html>"""
 
 

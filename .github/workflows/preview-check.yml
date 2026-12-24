@@ -31,6 +31,7 @@ jobs:
           mkdir -p preview
           python - <<'PY'
           import json
+          from copy import deepcopy
           from pathlib import Path
           from moviepy import concatenate_videoclips
           from playwright.sync_api import sync_playwright
@@ -53,6 +54,25 @@ jobs:
           assert all(_visual_uri(service).startswith('data:image/png;base64,') for service in _VISUALS)
           assert not _visual_uri('Servicio desconocido')
           chosen = samples[0]
+          # Reject leaked editorial labels in public text and narration, while
+          # leaving internal metadata and naturally used words alone.
+          for field, label in (('linkedin_post', '**Gancho:** No pierdas tiempo'),
+                              ('ig_caption', 'Objetivo: captar clientes')):
+              invalid = deepcopy(chosen)
+              invalid[field] = label
+              try:
+                  _validate_content(invalid, [])
+                  raise AssertionError('Etiqueta interna aceptada')
+              except ValueError:
+                  pass
+          invalid = deepcopy(chosen)
+          invalid['reel_scenes'][0]['headline'] = 'EL GANCHO'
+          try:
+              _validate_content(invalid, [])
+              raise AssertionError('Rótulo interno aceptado')
+          except ValueError:
+              pass
+          assert _validate_content(chosen, []) is chosen
           Path('preview/editorial-sample.json').write_text(json.dumps(chosen, ensure_ascii=False, indent=2))
           clips = []
           with sync_playwright() as playwright:
@@ -65,6 +85,10 @@ jobs:
                       return {main:rect('.main'),caption:rect('.caption-box'),child,images:Array.from(document.images).every(img=>img.complete && img.naturalWidth>0)};
                   }""")
                   assert bounds['images'], 'No se pudo cargar una ilustración'
+                  # Check real visible browser text, not code/metadata.
+                  public = page.locator('body').inner_text().upper().splitlines()
+                  for forbidden in ('EL GANCHO', 'GANCHO', 'HOOK', 'EL OBJETIVO', 'OBJETIVO', 'CTA'):
+                      assert forbidden not in (line.strip() for line in public), public
                   assert bounds['caption'][3] <= 1602, bounds
                   assert all(c[0] >= 80 and c[1] >= 269 and c[2] <= 962 and c[3] <= bounds['caption'][1] + 1 for c in bounds['child']), bounds
               # Check all reserve layouts for real clipping and all six unique assets.
