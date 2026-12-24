@@ -1,0 +1,86 @@
+name: Editorial preview check (no publishing)
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'src/content_generator.py'
+      - 'src/video_renderer.py'
+      - '.github/workflows/preview-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - run: playwright install chromium --with-deps
+      - name: Validate editorial reserve and render silent visuals
+        env:
+          PYTHONPATH: src
+        run: |
+          mkdir -p preview
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from moviepy import concatenate_videoclips
+          from playwright.sync_api import sync_playwright
+          from content_generator import _reserve_content, _validate_content, RESERVE_TOPICS
+          from video_renderer import _render_scene_html, _animated_scene
+
+          history = []
+          samples = []
+          for _ in RESERVE_TOPICS:
+              content = _validate_content(_reserve_content(history), history)
+              samples.append(content)
+              history.append({
+                  'Servicio / Pilar': content['servicio'],
+                  'Tema': content['tema'],
+                  'Hook Principal': content['hook'],
+              })
+          assert len(set(x['tema'] for x in samples)) == len(samples)
+          assert all(a['servicio'] != b['servicio'] for a, b in zip(samples, samples[1:]))
+          chosen = samples[0]
+          Path('preview/editorial-sample.json').write_text(json.dumps(chosen, ensure_ascii=False, indent=2))
+          clips = []
+          with sync_playwright() as playwright:
+              browser = playwright.chromium.launch()
+              page = browser.new_page(viewport={'width':1080,'height':1920}, device_scale_factor=1)
+              for i, scene in enumerate(chosen['reel_scenes']):
+                  phases = (0,1,2) if i in (1,2) else (0,2)
+                  page.set_content(_render_scene_html(scene,i,phases[0]), wait_until='networkidle')
+                  page.evaluate('document.fonts.ready')
+                  frames = []
+                  for phase in phases:
+                      page.evaluate('(phase) => {document.body.dataset.phase = String(phase)}',phase)
+                      page.wait_for_timeout(160)
+                      bounds = page.evaluate("""() => Object.fromEntries(['.top-bar','.main','.caption-box'].map(s=>{const r=document.querySelector(s).getBoundingClientRect();return [s,[r.x,r.y,r.right,r.bottom]]}))""")
+                      assert bounds['.main'][3] <= bounds['.caption-box'][1] + 1, bounds
+                      assert bounds['.caption-box'][3] <= 1602, bounds
+                      path = f'preview/scene-{i}-{phase}.png'
+                      page.screenshot(path=path)
+                      frames.append(path)
+                  clip = _animated_scene(frames,3.0,i)
+                  assert clip.get_frame(2.9).shape == (1920,1080,3)
+                  clips.append(clip)
+              browser.close()
+          reel = concatenate_videoclips(clips,method='compose')
+          reel.write_videofile('preview/preview-silent.mp4',fps=30,codec='libx264',audio=False,preset='fast',threads=2,logger=None)
+          reel.close()
+          for clip in clips: clip.close()
+          print(f'Validated {len(samples)} topics; real Chromium + 1080x1920 / 30 fps silent preview; neither TTS nor publisher was called.')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: editorial-preview
+          path: preview/
+          retention-days: 5
+
