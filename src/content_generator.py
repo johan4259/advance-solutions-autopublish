@@ -18,6 +18,18 @@ SERVICES = [
 
 PRIMARY_MODEL = "gemini-3.8-flash"
 RESERVE_TOPICS = [
+  [0,"Cotizaciones que se enfrían en WhatsApp","El cliente pidió precio el lunes. El viernes, nadie le respondió.","Cotización sin seguimiento","Una consulta puede quedar perdida entre conversaciones, archivos y personas. No falta interés: falta un proceso visible.","Consulta recibida","Responsable sin asignar","Seguimiento vencido","Registra consulta, responsable y fecha","Muestra pendientes en una bandeja única","Avisa antes de que venza el plazo"],
+  [1,"Devoluciones que nadie termina de cerrar","¿La devolución está autorizada, recibida o todavía en camino?","La devolución sin estado","Cuando cada área tiene una versión diferente del caso, responderle al cliente implica llamar a tres personas.","Estado comercial","Estado de bodega","Estado de reembolso","Define los estados del caso","Registra cada cambio con responsable","Muestra solo los casos retrasados"],
+  [2,"IA que dice no sé","Una IA útil no necesita responderlo todo. Necesita saber cuándo escalar.","Respuestas sin respaldo","Un asistente de empresa debe distinguir la información comprobada de lo que no puede responder con seguridad.","Pregunta del usuario","Fuente autorizada","Escalar si falta evidencia","Limita las fuentes al conocimiento aprobado","Prueba preguntas ambiguas y fuera de alcance","Deriva las dudas a una persona"],
+  [3,"Leads que se quedan en un formulario","Tu formulario funciona. El problema empieza después de enviar.","Leads sin seguimiento","Si una consulta llega al correo, pero nunca se refleja en el CRM, es difícil saber quién la atendió y qué ocurrió.","Formulario enviado","Registro en CRM ausente","Responsable pendiente","Define un identificador por consulta","Conecta el formulario con el CRM","Registra el resultado y alerta ante fallos"],
+  [4,"Tu página necesita un simulacro","No esperes a que la web falle para comprobar cómo avisaría.","Fallo sin aviso","Un servicio puede parecer disponible por fuera mientras una función crítica está fallando.","Página responde","Proceso interno falla","Alerta sin configurar","Prueba una función clave con datos ficticios","Define una señal de salud comprobable","Asigna un responsable para cada alerta"],
+  [5,"La cuenta que todos usan","Si diez personas usan la misma cuenta, ¿quién hizo el cambio?","Cambios sin autor","Compartir una cuenta borra la trazabilidad y hace difícil retirar el acceso cuando alguien sale del equipo.","Usuario compartido","Acción sin autor","Acceso difícil de revocar","Crea cuentas individuales","Asigna permisos por función","Conserva un historial de cambios"],
+  [0,"Un tablero que sí mueve decisiones","Un tablero bonito que nadie usa no está ayudando al negocio.","Indicadores sin acción","Una gráfica sirve cuando el equipo sabe qué decisión debe tomar si el indicador cambia.","Indicador visible","Umbral acordado","Responsable de la acción","Elige una decisión que se repite","Define un dato y su umbral","Vincula el resultado con una acción"],
+  [1,"El cierre de caja explicado","Si el cierre de caja no cuadra, no empieces copiando más datos.","Diferencias sin identificar","Antes de automatizar, importa identificar qué movimientos faltan, sobran o tienen un importe distinto.","Movimiento de caja","Registro del sistema","Diferencia por revisar","Identifica cada movimiento","Cruza importes y referencias","Separa las excepciones para revisión"],
+  [2,"IA para encontrar información interna","Antes de comprar otra herramienta de IA, formula esta pregunta: ¿dónde está la información correcta?","Fuentes dispersas","Un asistente no mejora un proceso si obtiene información de documentos obsoletos o contradictorios.","Documento vigente","Fuente de la respuesta","Dato sin confirmar","Identifica documentos autorizados y vigentes","Prueba preguntas con respuestas conocidas","Solicita revisión si falta información"],
+  [3,"Cuando dos listas dicen cosas distintas","¿Ventas y soporte hablan del mismo cliente, pero con correos diferentes?","Identidad duplicada","Sin una clave estable, dos sistemas pueden registrar al mismo cliente como si fueran personas distintas.","ID de cliente","Correo y contacto","Conflicto detectado","Define una clave de identidad estable","Reconcilia coincidencias dudosas","Registra cambios entre sistemas"],
+  [4,"Tu sistema tarda más cada mes","Una página lenta no siempre necesita un servidor más caro.","Cuello de botella invisible","Puede haber consultas repetidas, recursos pesados o una integración lenta. Aumentar capacidad sin medir no revela qué falla.","Tiempo de respuesta","Consulta lenta","Recurso pesado","Mide las rutas que usa el cliente","Identifica la espera dominante","Optimiza y compara antes de escalar"],
+  [5,"El enlace que no debió compartirse","¿Cualquiera con el enlace puede ver esa carpeta de clientes?","Documentos con acceso abierto","Compartir documentos es útil; dejar permisos abiertos innecesariamente expone información que debería tener acceso limitado.","Acceso por enlace","Datos de clientes","Permiso sin responsable","Revisa el alcance del enlace","Aplica acceso por función","Audita cambios y retira permisos sobrantes"],
   [
     1,
     "Conciliar facturas sin copiar celdas",
@@ -265,28 +277,46 @@ def _reserve_content(history):
         service = SERVICES[idx]
         if _normal(service) == last or _seen(history, "Tema", topic) or _seen(history, "Hook Principal", hook):
             continue
+        # Alterna intención editorial sin cambiar el formato que consume el renderer.
+        slot = len(history) % 3
+        intros = (
+            f"{hook}\n\n{detail}\n\nAntes de comprar software, revisa estas tres cosas:\n",
+            f"{hook}\n\n{detail}\n\nAsí se vería un proceso mejor diseñado:\n",
+            f"{hook}\n\n{detail}\n\nUna forma de empezar, sin reemplazar todo:\n",
+        )
+        endings = (
+            "Guarda este diagnóstico para la próxima reunión de procesos y compártelo con quien administra la operación.",
+            "¿Cuál de estos tres controles falta en tu empresa? Cuéntanos el caso.",
+            "¿Te está pasando? En Advance Solutions podemos ayudarte a identificar el cuello de botella. Conoce nuestro trabajo: https://advance-solutions.vercel.app/",
+        )
+        reels_cta = (
+            "Guárdalo para revisar tu proceso",
+            "Cuéntanos qué falla en tu empresa",
+            "Conoce Advance Solutions · link en bio",
+        )
+        reel_close = (
+            "Guarda esta idea y revísala con tu equipo. Somos Advance Solutions.",
+            "¿Cuál de estos pasos te falta? Cuéntanoslo. Somos Advance Solutions.",
+            "Si este problema te suena, conoce nuestro trabajo en el enlace de la bio. Advance Solutions.",
+        )
         post = (
-            f"{hook}\n\n{detail}\n\n"
-            "No es necesario reemplazar todo el sistema para resolverlo. Conviene empezar por el cuello de botella real, entender qué datos utiliza el equipo y definir qué resultado necesita la operación.\n\n"
-            f"Una solución técnica podría comenzar así:\n"
-            f"1. {step1}. El objetivo es reducir ambigüedades antes de automatizar.\n"
-            f"2. {step2}. Contrasta el resultado con casos reales de prueba, incluyendo registros incompletos y excepciones.\n"
-            f"3. {step3}. Define quién interviene cuando el proceso requiere revisión.\n\n"
-            "Antes de escalar, mide el tiempo del proceso y la cantidad de incidencias con una muestra representativa. Compara esos resultados con la situación inicial y documenta las decisiones. La tecnología debe simplificar la operación, no añadir otro problema.\n\n"
-            "¿Este punto está afectando a tu equipo? En Advance Solutions diseñamos soluciones a la medida del negocio. https://advance-solutions.vercel.app/\n"
-            "#Automatización #TransformaciónDigital #AdvanceSolutions"
+            intros[slot]
+            + f"• {step1}.\n• {step2}.\n• {step3}.\n\n"
+            + "Mide el tiempo de resolución y las excepciones antes y después; así sabrás si el cambio ayuda.\n\n"
+            + endings[slot]
+            + "\n\n#AdvanceSolutions #Automatización #TransformaciónDigital"
         )
         data = {
             "servicio": service,
             "tema": topic,
             "hook": hook,
             "linkedin_post": post,
-            "ig_caption": f"{hook} {detail} Hablemos de cómo resolverlo. Cotiza en el enlace de la bio. #Tecnología #Automatización #Empresas #TransformaciónDigital #AdvanceSolutions",
+            "ig_caption": f"{hook}\n\n{detail}\n\n{reels_cta[slot]}. #AdvanceSolutions #TecnologíaParaEmpresas #TransformaciónDigital",
             "reel_scenes": [
-                {"tag": "HOOK", "headline": topic, "highlight": " ".join(topic.split()[-2:]), "subtext": "Un problema real de negocio", "voiceover": hook},
+                {"tag": "HOOK", "headline": topic, "highlight": " ".join(topic.split()[-2:]), "subtext": "¿Te pasa en tu empresa?", "voiceover": hook},
                 {"tag": "01 · EL PROBLEMA", "headline": problem, "highlight": " ".join(problem.split()[-2:]), "terminal_title": "advance-solutions / diagnostico", "terminal_lines": [line1, line2, line3], "voiceover": detail},
                 {"tag": "02 · ARQUITECTURA", "headline": "Tres pasos para resolverlo", "highlight": "Tres pasos", "steps": [f"01 {step1}", f"02 {step2}", f"03 {step3}"], "voiceover": f"Primero, {step1[0].lower() + step1[1:]}. Luego, {step2[0].lower() + step2[1:]}. Y finalmente, {step3[0].lower() + step3[1:]}."},
-                {"tag": "03 · ADVANCE SOLUTIONS", "headline": "Construimos soluciones, no solo código.", "highlight": "soluciones", "cta_button": "Cotiza tu proyecto en el link de la bio", "voiceover": "Si esto te está pasando, hablemos. En Advance Solutions diseñamos tecnología para resolver tu problema."},
+                {"tag": "03 · ADVANCE SOLUTIONS", "headline": "Construimos soluciones, no solo código.", "highlight": "soluciones", "cta_button": reels_cta[slot], "voiceover": reel_close[slot]},
             ],
         }
         print(f"[Reserva] Tema validado: {topic}")
@@ -318,71 +348,74 @@ def generate_daily_content(history: list[dict]) -> dict:
 
     last_service = history[-1].get("Servicio / Pilar", "") if history else ""
 
-    prompt = f"""Eres el estratega de contenido y director creativo de Advance Solutions ([https://advance-solutions.vercel.app/](https://advance-solutions.vercel.app/)).
-Fecha actual (Colombia): {today_str}
+    # Los tres días mantienen el horario existente, pero persiguen objetivos editoriales diferentes.
+    editorial_goal = {1: "ALCANCE: una observación sorprendente y compartible, sin prometer cifras",
+                      3: "AUTORIDAD: mini diagnóstico que la persona pueda guardar y aplicar",
+                      5: "CONVERSIÓN: problema concreto, cómo lo abordaríamos y una invitación natural a conversar"}.get(
+        now_co.weekday(), "VALOR: diagnóstico breve, claro y compartible")
+    prompt = f"""Eres director creativo, community manager B2B y arquitecto de soluciones de Advance Solutions (https://advance-solutions.vercel.app/).
+Fecha Colombia: {today_str}. Objetivo de esta publicación: {editorial_goal}.
+Audiencia: dueños de pequeñas y medianas empresas, líderes de operaciones, ventas, tecnología y finanzas en Colombia y Latinoamérica. Quieren menos trabajo repetitivo, información confiable y clientes mejor atendidos.
 
-Servicios de Advance Solutions:
+SERVICIOS REALES:
 {", ".join(SERVICES)}
 
-Enfoque obligatorio de la marca:
-- "Construimos soluciones, no solo código."
-- "Cada solución parte del problema del negocio, no de una tecnología de moda."
-- Tono consultivo, cercano (tuteo respetuoso), técnico pero claro para gerentes, empresas y emprendedores en Latinoamérica.
-- PROHIBIDO contenido genérico tipo "Top 5 herramientas de IA" o frases vacías.
+ESTRATEGIA EDITORIAL:
+- Una sola idea valiosa por publicación. Haz que alguien piense "eso ocurre aquí" en el primer segundo.
+- Antes de escribir, considera internamente tres ángulos muy distintos y elige el que tenga el dolor más reconocible, el mejor ejemplo y la mayor utilidad para compartir o guardar. No muestres ese razonamiento.
+- Alterna formatos: microhistoria de un día de trabajo, antes/después ilustrativo, mito vs realidad, mini diagnóstico, decisión de arquitectura, checklist o error frecuente. Nunca repitas el mismo enfoque, expresión de apertura, titular ni servicio de forma consecutiva.
+- No expliques tecnología por moda. Muestra un proceso concreto, una decisión y su consecuencia para el negocio. El valor es enseñar algo aplicable, no hablar todo el tiempo de nosotros.
+- En lugar de prometer resultados, usa consecuencias verificables o un ejemplo explícitamente hipotético: "Imagina 20 solicitudes al día..." Un cálculo debe ser coherente, con supuestos visibles. No inventes clientes, testimonios, ahorros, estadísticas, tendencias, investigaciones, premios ni resultados. No cites fuentes externas inexistentes. No uses información privada de empresas.
+- Voz colombiana/latinoamericana natural: frases cortas, cálidas y específicas. No "revoluciona tu negocio", "en la era digital", "el futuro es ahora", "Top 5 herramientas", ni promesas de viralidad. No lenguaje alarmista o provocación vacía.
+- Identidad: "Construimos soluciones, no solo código." Menciona Advance Solutions de forma orgánica al final, sin repetir el nombre en todas las frases.
+- Una sola llamada a la acción acorde al objetivo: compartir/guardar en alcance, conversación en autoridad, solicitar diagnóstico o conocer el portafolio en conversión. Nada de pedir likes, comentarios, compartir y cotizar todo a la vez.
 
-Reglas clave para el voiceover del video (MUY IMPORTANTE):
-- Escribe como alguien hablando directo a cámara en un Reel, NO como un artículo leído.
-- Usa frases cortas, preguntas directas y pausas naturales con comas y puntos suspensivos ("Mira lo que pasa...", "¿Te ha pasado que...", "El problema no es ese...").
-- Evita palabras rebuscadas o acartonadas ("desenlace", "en aras de", "coadyuvar"). Usa español latinoamericano natural y ágil.
-
-Temas y hooks ya usados (PROHIBIDO REPETIR tema, ángulo o servicio consecutivo; el último fue "{last_service}"):
+NO REPETIR este historial, ni reformular el mismo problema con otro título (último servicio: "{last_service}"):
 {past_block}
 
-Investiga problemas reales y concretos que viven empresas en crecimiento (operación, ventas, integraciones, seguridad, automatización, IA aplicada) y elige UN tema nuevo y específico.
-Genera la respuesta ÚNICAMENTE en formato JSON válido con esta estructura exacta:
+VIDEO VERTICAL FULL HD (4 escenas, aproximadamente 20–35 s):
+1. Entra directo en el conflicto; nada de saludo, logo largo ni frases institucionales. Titular que se entienda sin voz.
+2. Visualiza un caso concreto: tres señales, estados o elementos de un flujo. Texto legible, no código decorativo.
+3. Entrega la solución en tres acciones que se puedan recordar. Evita repetir literalmente la voz en el titular.
+4. Cierra con el beneficio y una única CTA breve, honesta y útil.
+Los textos de tarjetas deben ser muy cortos, con máximo 40 caracteres por línea o paso. Highlight debe aparecer literalmente dentro del headline. Escribe voz conversacional (aprox. 55–75 palabras en total): no leer listas ni usar abreviaturas que suenen raras. No inventes visuales que el renderer no puede representar.
+
+Responde SOLO JSON válido, misma estructura; sin Markdown ni texto adicional:
 {{
-  "servicio": "Uno de los 6 servicios",
-  "tema": "Título corto y específico (máx 8 palabras)",
-  "hook": "Frase gancho de fricción real (máx 18 palabras)",
-  "linkedin_post": "Post completo para LinkedIn (150-240 palabras, gancho fuerte en la primera línea, 3 puntos concretos de negocio/arquitectura, cierre con pregunta y link [https://advance-solutions.vercel.app/](https://advance-solutions.vercel.app/), máximo 4 hashtags al final).",
-  "ig_caption": "Descripción corta para Instagram Reels (máx 70 palabras + CTA al link de la bio + 5 hashtags relevantes).",
+  "servicio": "Uno de los seis servicios exactos",
+  "tema": "Título específico y nuevo, máx 8 palabras",
+  "hook": "Primera frase del conflicto, máx 14 palabras",
+  "linkedin_post": "90–160 palabras de LinkedIn: gancho como primera línea, párrafos cortos, mini ejemplo identificado como ilustrativo, 2–3 decisiones aplicables y una CTA. Si objetivo conversión, usa URL literal https://advance-solutions.vercel.app/. Máximo 3 hashtags relevantes.",
+  "ig_caption": "25–55 palabras, apertura distinta de LinkedIn, un beneficio guardable o compartible y una CTA. Máximo 4 hashtags específicos; si se cita enlace de la bio, no enlaces Markdown.",
   "reel_scenes": [
     {{
-      "tag": "HOOK",
-      "headline": "Frase corta impactante (máx 9 palabras)",
-      "highlight": "2-4 palabras clave de headline para resaltar en naranja",
-      "subtext": "Subtítulo breve de contexto (máx 10 palabras)",
-      "voiceover": "Gancho hablado directo y natural, con ritmo de Reel y pregunta o afirmación fuerte (10-16 palabras)."
+      "tag": "01 · EL GANCHO",
+      "headline": "Título visual contundente de 4–7 palabras",
+      "highlight": "2–3 palabras del headline literal",
+      "subtext": "Contexto concreto en 4–7 palabras",
+      "voiceover": "Apertura oral natural de 9–13 palabras."
     }},
     {{
-      "tag": "01 · EL PROBLEMA",
-      "headline": "Cuál es el cuello de botella real (máx 8 palabras)",
-      "highlight": "2-3 palabras clave",
-      "terminal_title": "advance-solutions / diagnostico",
-      "terminal_lines": [
-        "Linea tecnica corta 1",
-        "Linea tecnica corta 2",
-        "Impacto: dato o consecuencia real"
-      ],
-      "voiceover": "Explicación conversacional y directa del problema operativo, usando frases cortas (18-26 palabras)."
+      "tag": "02 · EL PROBLEMA",
+      "headline": "Problema visible, máx 7 palabras",
+      "highlight": "2–3 palabras del headline",
+      "terminal_title": "CASO ILUSTRATIVO / DIAGNÓSTICO",
+      "terminal_lines": ["Estado 1, máx 40 caracteres", "Estado 2, máx 40 caracteres", "Consecuencia, máx 40 caracteres"],
+      "voiceover": "Microejemplo hablado, 14–20 palabras."
     }},
     {{
-      "tag": "02 · ARQUITECTURA",
-      "headline": "Cómo se resuelve paso a paso (máx 8 palabras)",
-      "highlight": "2-3 palabras clave",
-      "steps": [
-        "01 Paso uno corto",
-        "02 Paso dos corto",
-        "03 Paso tres corto"
-      ],
-      "voiceover": "Explicación ágil y natural de cómo se resuelve en 3 pasos claros (22-30 palabras)."
+      "tag": "03 · LA SOLUCIÓN",
+      "headline": "Decisión concreta, máx 7 palabras",
+      "highlight": "2–3 palabras del headline",
+      "steps": ["01 Acción breve", "02 Acción breve", "03 Acción breve"],
+      "voiceover": "Tres acciones en lenguaje natural, 19–25 palabras."
     }},
     {{
-      "tag": "03 · ADVANCE SOLUTIONS",
-      "headline": "Construimos soluciones, no solo código.",
-      "highlight": "soluciones",
-      "cta_button": "Cotiza tu proyecto en el link de la bio",
-      "voiceover": "Cierre cercano invitando a escribirnos o cotizar en Advance Solutions (12-18 palabras)."
+      "tag": "04 · ADVANCE SOLUTIONS",
+      "headline": "Beneficio real, máx 7 palabras",
+      "highlight": "2–3 palabras del headline",
+      "cta_button": "Una invitación, máx 8 palabras",
+      "voiceover": "Cierre que cumple el objetivo y menciona Advance Solutions, 10–15 palabras."
     }}
   ]
 }}
@@ -406,4 +439,5 @@ Genera la respuesta ÚNICAMENTE en formato JSON válido con esta estructura exac
     content = _reserve_content(history)
     content["_source"] = "reserve"
     return content
+
 
